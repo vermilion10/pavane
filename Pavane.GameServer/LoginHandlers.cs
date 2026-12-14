@@ -1,7 +1,10 @@
 using Takasho.Schema.Score.PlayerApi;
+using ChapterV1 = Takasho.Schema.Score.ResourceCn.Chapter.V1;
 using CharacterV1 = Takasho.Schema.Score.ResourceCn.Character.V1;
+using Rarity = Takasho.Schema.Takt.ResourceCn.MasterData.BattleCharacterMasters.V1.Rarity;
 using PlayerV1 = Takasho.Schema.Score.ResourceCn.Player.V1;
 using SystemV1 = Takasho.Schema.Score.ResourceCn.System.V1;
+using TargetV1 = Takasho.Schema.Score.ResourceCn.Target.V1;
 
 namespace Pavane.GameServer;
 
@@ -13,10 +16,7 @@ public static class LoginHandlers
     // TutorialManager treats any step above 12 as OpeningStep.Max, which skips the opening story and its ChapterMaster lookup
     private const long OpeningFinishedStep = 13;
 
-    // the character the client falls back to for the home background; it also indexes CharacterList[0], so the roster cannot be empty
-    private const long DefaultCharacterId = 101000001;
-
-    public static LoginV1.Types.Response Login(string playerId, LoginV1.Types.Request _)
+    public static LoginV1.Types.Response Login(string playerId, MasterData masterData, LoginV1.Types.Request _)
     {
         var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
 
@@ -25,7 +25,7 @@ public static class LoginHandlers
             PlayerId = playerId,
             PlayerShortId = playerId,
             Name = "Conductor",
-            Exp = 0,
+            Exp = masterData.MaxPlayerExp,
             Stamina = 120,
             StaminaUpdatedTime = now,
             CreatedAt = now,
@@ -40,15 +40,30 @@ public static class LoginHandlers
             PlayerPreference = new Takasho.Schema.CommonFeatureset.Resource.PlayerPreference.V1.PlayerPreference(),
         };
 
-        common.BattleCharacters.Add(new CharacterV1.PlayerBattleCharacter
+        common.TutorialInfo.FeatureIds.AddRange(masterData.TutorialFeatureIds);
+
+        common.Chapters.AddRange(masterData.Chapters.Select(chapter => new ChapterV1.PlayerChapter
         {
             PlayerId = playerId,
-            BattleCharacterMasterId = DefaultCharacterId,
-            Rank = 1,
-            Grade = 1,
+            Chapter = chapter.Chapter,
+            Section = chapter.Section,
+            Status = ChapterV1.Status.Clear,
             CreatedAt = now,
             UpdatedAt = now,
-        });
+        }));
+        common.OpenedChapters.AddRange(masterData.Chapters.Select(chapter => chapter.Id));
+        common.Targets.AddRange(FinishedTargets(playerId, masterData.TargetIds, now));
+
+        common.BattleCharacters.AddRange(masterData.OpenCharacters.Select(character => new CharacterV1.PlayerBattleCharacter
+        {
+            PlayerId = playerId,
+            BattleCharacterMasterId = character.Id,
+            Rarity = (Rarity)character.Rarity,
+            Rank = character.Rank,
+            Grade = character.Grade,
+            CreatedAt = now,
+            UpdatedAt = now,
+        }));
 
         return new LoginV1.Types.Response
         {
@@ -58,6 +73,17 @@ public static class LoginHandlers
             H5AnnouncementUrl = "",
         };
     }
+
+    public static IEnumerable<TargetV1.PlayerTarget> FinishedTargets(string playerId, IEnumerable<long> targetIds, long now) =>
+        targetIds.Select(id => new TargetV1.PlayerTarget
+        {
+            PlayerId = playerId,
+            TargetMasterId = id,
+            Status = TargetV1.TargetStatus.Finish,
+            ReceiveRewardsAt = now,
+            CreatedAt = now,
+            UpdatedAt = now,
+        });
 
     public static ShutdownV1.Types.Response Shutdown(string _, ShutdownV1.Types.Request __)
     {
