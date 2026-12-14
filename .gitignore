@@ -33,6 +33,12 @@ packages/
 .env.*
 appsettings.*.local.json
 
+# Generated certificates, master data archives and device scratch files
+certs/
+*.zip
+device/*.generated*
+__pycache__/
+
 # Reverse-engineering notes with captured key material (keep local, not for publishing)
 REALMS.md
 
